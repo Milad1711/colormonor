@@ -111,20 +111,29 @@ function genMoves(st: State): ScoredMove[] {
 interface SolveResult {
   solution: Move[] | null;
   nodes: number;
+  /** true ⇒ the node limit was hit and the search was cut short.
+   *  solution===null with truncated=false is a PROVEN dead end;
+   *  solution===null with truncated=true only means "not found yet". */
+  truncated: boolean;
 }
 
 /**
  * Depth-first solver with memoization and heuristic move ordering.
- * `nodeLimit` guards against pathological states; if it is exhausted the
- * result is null (the caller decides what to do).
+ * `nodeLimit` guards against pathological states. When the limit is hit
+ * the result is null with truncated=true (inconclusive) — callers MUST
+ * NOT interpret that as "no solution exists".
  */
 export function solve(start: State, nodeLimit = 200000): SolveResult {
   const visited = new Set<string>();
   let nodes = 0;
+  let truncated = false;
 
   const dfs = (st: State): Move[] | null => {
     if (isSolved(st)) return [];
-    if (nodes++ >= nodeLimit) return null;
+    if (nodes++ >= nodeLimit) {
+      truncated = true;
+      return null;
+    }
     const key = canonical(st);
     if (visited.has(key)) return null;
     visited.add(key);
@@ -137,13 +146,30 @@ export function solve(start: State, nodeLimit = 200000): SolveResult {
   };
 
   const solution = dfs(start.map((t) => [...t]));
-  return { solution, nodes };
+  return { solution, nodes, truncated };
 }
 
-/** First move of an optimal-ish solution, used by the in-game Hint. */
-export function findHint(st: State): Move | null {
-  const { solution } = solve(st, 120000);
-  return solution && solution.length > 0 ? solution[0] : null;
+export type HintResult =
+  | { kind: "move"; mv: Move } // play this pour
+  | { kind: "dead" } // search exhausted the whole space: no solution exists
+  | { kind: "unknown" }; // very tangled board — search ran out twice
+
+/**
+ * First move of a solution, used by the in-game Hint button (راهنما).
+ * Two-stage budget: most mid-game states solve within the first 120k
+ * nodes; if the search was cut short (NOT proven dead) it retries once
+ * with a deeper budget before reporting "unknown". Never reports a
+ * truncated search as a dead end — that was the v1.1.5 hint bug on the
+ * 6-7 color boards (level 35+).
+ */
+export function findHint(st: State): HintResult {
+  const a = solve(st, 120000);
+  if (a.solution && a.solution.length > 0) return { kind: "move", mv: a.solution[0] };
+  if (!a.truncated) return { kind: "dead" };
+  const b = solve(st, 400000);
+  if (b.solution && b.solution.length > 0) return { kind: "move", mv: b.solution[0] };
+  if (!b.truncated) return { kind: "dead" };
+  return { kind: "unknown" };
 }
 
 /**
@@ -151,6 +177,6 @@ export function findHint(st: State): Move | null {
  * Used to warn the player that they must undo or restart.
  */
 export function isDeadState(st: State, nodeLimit = 120000): boolean {
-  const { solution } = solve(st, nodeLimit);
-  return solution === null;
+  const r = solve(st, nodeLimit);
+  return r.solution === null && !r.truncated;
 }

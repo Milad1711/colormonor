@@ -169,6 +169,18 @@ export function PuzzleScreen() {
 
   const onHint = useCallback(() => {
     if (busyRef.current || won) return;
+    // v1.1.6: solve FIRST, charge AFTER — a truncated search on the hard
+    // 6-7 color boards used to be misreported as a dead end and the player
+    // still paid coins for it.
+    const h = findHint(tubes);
+    if (h.kind === "dead") {
+      setDeadEnd(true);
+      return;
+    }
+    if (h.kind === "unknown") {
+      toast(t("hint_unavailable"), "info");
+      return;
+    }
     const cost = levelId <= 5 ? 0 : ECONOMY.hintCost;
     if (cost > 0) {
       const ok = spendHint();
@@ -180,12 +192,7 @@ export function PuzzleScreen() {
       sfx.coin();
       toast(t("hint_cost_toast"), "info");
     }
-    const mv = findHint(tubes);
-    if (!mv) {
-      setDeadEnd(true);
-      return;
-    }
-    setHinted({ from: mv.from, to: mv.to });
+    setHinted({ from: h.mv.from, to: h.mv.to });
     setTimeout(() => setHinted(null), 2800);
   }, [levelId, spendHint, t, tubes, won]);
 

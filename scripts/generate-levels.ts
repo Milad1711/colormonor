@@ -1,5 +1,5 @@
 /**
- * Generates the 110 Color Manor levels.
+ * Generates the 155 Color Manor levels.
  *
  * Strategy
  * --------
@@ -153,6 +153,54 @@ const LEVELS: LevelDef[] = [
   { colors: 8, target: 60 },
   { colors: 8, target: 61 },
   { colors: 8, target: 62 },
+  // 111-125: legendary tier, part one — deeper crown boards + 7-color breathers
+  { colors: 8, target: 58 },
+  { colors: 8, target: 56 },
+  { colors: 8, target: 59 },
+  { colors: 8, target: 57 },
+  { colors: 8, target: 60 },
+  { colors: 8, target: 58 },
+  { colors: 8, target: 61 },
+  { colors: 7, target: 55 },
+  { colors: 8, target: 62 },
+  { colors: 8, target: 60 },
+  { colors: 8, target: 63 },
+  { colors: 8, target: 61 },
+  { colors: 7, target: 56 },
+  { colors: 8, target: 62 },
+  { colors: 8, target: 60 },
+  // 126-140: legendary tier, part two
+  { colors: 8, target: 63 },
+  { colors: 8, target: 61 },
+  { colors: 8, target: 62 },
+  { colors: 7, target: 56 },
+  { colors: 8, target: 63 },
+  { colors: 8, target: 62 },
+  { colors: 8, target: 63 },
+  { colors: 8, target: 61 },
+  { colors: 8, target: 63 },
+  { colors: 8, target: 62 },
+  { colors: 8, target: 64 },
+  { colors: 7, target: 57 },
+  { colors: 8, target: 63 },
+  { colors: 8, target: 62 },
+  { colors: 8, target: 63 },
+  // 141-155: legendary tier, the summit — the hardest boards in the game
+  { colors: 8, target: 63 },
+  { colors: 8, target: 62 },
+  { colors: 8, target: 63 },
+  { colors: 7, target: 57 },
+  { colors: 8, target: 64 },
+  { colors: 8, target: 62 },
+  { colors: 8, target: 63 },
+  { colors: 8, target: 63 },
+  { colors: 8, target: 64 },
+  { colors: 8, target: 62 },
+  { colors: 8, target: 63 },
+  { colors: 8, target: 63 },
+  { colors: 8, target: 64 },
+  { colors: 8, target: 63 },
+  { colors: 8, target: 64 },
 ];
 
 interface Candidate {
