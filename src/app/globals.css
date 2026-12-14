@@ -83,11 +83,40 @@ button {
   inset: 0;
   background: linear-gradient(
     180deg,
-    #fff7e6 0%,
-    #ffedcb 30%,
-    #ffdfab 58%,
-    #f9cd93 100%
+    #fff8e8 0%,
+    #ffedc9 26%,
+    #ffe1a8 52%,
+    #ffd39a 74%,
+    #f9c28e 100%
   );
+}
+/* soft sunbeams sweeping from the top-right sun, barely visible */
+.scene-rays {
+  position: absolute;
+  top: -28%;
+  right: -22%;
+  width: 110vh;
+  height: 110vh;
+  background: repeating-conic-gradient(
+    from 8deg,
+    rgba(255, 214, 130, 0.16) 0deg 9deg,
+    transparent 9deg 26deg
+  );
+  border-radius: 50%;
+  filter: blur(6px);
+  animation: raysSway 16s ease-in-out infinite alternate;
+}
+@keyframes raysSway {
+  from { transform: rotate(-4deg) scale(0.98); opacity: 0.7; }
+  to { transform: rotate(5deg) scale(1.03); opacity: 1; }
+}
+/* warm ground glow so screens don't end on a flat horizon */
+.scene-ground {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 18vh;
+  background: radial-gradient(120% 100% at 50% 118%, rgba(255, 236, 190, 0.85) 0%, rgba(255, 236, 190, 0) 70%);
 }
 .scene-sun {
   position: absolute;
@@ -132,6 +161,39 @@ button {
   position: absolute;
   inset: 0;
   background: radial-gradient(125% 92% at 50% 28%, transparent 55%, rgba(150, 88, 20, 0.17) 100%);
+}
+
+/* ============== puzzle focus backdrop (deep, cool, quiet) ============== */
+/* Sits above the shared warm backdrop only inside the puzzle screen so the
+ * glossy tubes pop against a calm deep-blue→dark-green gradient. */
+.puzzle-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -5;
+  overflow: hidden;
+  pointer-events: none;
+}
+.puzzle-sky {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 72% at 50% -10%, rgba(96, 152, 200, 0.32) 0%, transparent 56%),
+    radial-gradient(90% 55% at 50% 58%, rgba(34, 84, 90, 0.35) 0%, transparent 70%),
+    linear-gradient(168deg, #10293f 0%, #123040 40%, #0e3a33 76%, #0b2f2a 100%);
+}
+.puzzle-geo {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.026) 0 2px, transparent 2px 76px),
+    repeating-linear-gradient(63deg, rgba(255, 255, 255, 0.018) 0 1.5px, transparent 1.5px 58px),
+    radial-gradient(circle at 16% 20%, rgba(126, 200, 227, 0.1) 0%, transparent 30%),
+    radial-gradient(circle at 85% 72%, rgba(78, 205, 180, 0.09) 0%, transparent 34%);
+}
+.puzzle-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(132% 98% at 50% 34%, transparent 44%, rgba(4, 12, 20, 0.42) 86%, rgba(3, 10, 16, 0.58) 100%);
 }
 
 /* ======================= mansion facade anims ======================= */
@@ -243,34 +305,40 @@ button {
   height: calc(var(--tw) * 3.8);
   position: relative;
   border-radius: 10px 10px 20px 20px;
+  /* real see-through glass: cool tint + blurred backdrop behind it */
   background:
     linear-gradient(
       90deg,
-      rgba(255, 255, 255, 0.55) 0%,
-      rgba(255, 255, 255, 0.1) 16%,
-      rgba(255, 255, 255, 0.02) 55%,
-      rgba(255, 255, 255, 0.3) 86%,
-      rgba(255, 255, 255, 0.55) 100%
+      rgba(255, 255, 255, 0.42) 0%,
+      rgba(255, 255, 255, 0.07) 15%,
+      rgba(255, 255, 255, 0.02) 52%,
+      rgba(255, 255, 255, 0.16) 85%,
+      rgba(255, 255, 255, 0.4) 100%
     ),
-    linear-gradient(180deg, rgba(240, 226, 200, 0.28), rgba(210, 188, 156, 0.34));
-  border: 3px solid rgba(255, 255, 255, 0.85);
+    linear-gradient(180deg, rgba(212, 233, 244, 0.14), rgba(158, 199, 221, 0.2));
+  -webkit-backdrop-filter: blur(3px) saturate(1.12);
+  backdrop-filter: blur(3px) saturate(1.12);
+  border: 2.5px solid rgba(255, 255, 255, 0.88);
   box-shadow:
-    inset 0 3px 6px rgba(255, 255, 255, 0.65),
-    inset 0 -9px 14px rgba(120, 80, 30, 0.2),
-    inset -4px 0 9px rgba(120, 80, 30, 0.12),
-    0 10px 20px rgba(120, 80, 30, 0.26),
-    0 3px 6px rgba(120, 80, 30, 0.16);
+    inset 0 2px 4px rgba(255, 255, 255, 0.7),
+    inset 0 -10px 16px rgba(14, 42, 71, 0.18),
+    inset -5px 0 10px rgba(14, 42, 71, 0.13),
+    inset 4px 0 7px rgba(255, 255, 255, 0.3),
+    0 12px 22px rgba(6, 24, 40, 0.35),
+    0 4px 8px rgba(6, 24, 40, 0.2);
   transform-origin: 50% 12%;
   transition: transform 0.18s cubic-bezier(0.34, 1.4, 0.64, 1), box-shadow 0.18s ease;
 }
+/* soft ground shadow — key light sits top-left, so it drifts slightly right */
 .tube-shadow3d {
   position: absolute;
-  left: 8%;
-  right: 8%;
-  bottom: -12px;
-  height: 11px;
+  left: 2%;
+  right: -7%;
+  bottom: -13px;
+  height: 12px;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(96, 64, 24, 0.3), rgba(96, 64, 24, 0) 100%);
+  background: radial-gradient(closest-side, rgba(6, 18, 30, 0.42), rgba(6, 18, 30, 0.14) 56%, rgba(6, 18, 30, 0) 100%);
+  filter: blur(1px);
 }
 .tube-units {
   position: absolute;
@@ -281,15 +349,43 @@ button {
 }
 .unit {
   position: absolute;
-  left: 1px;
-  right: 1px;
+  left: 0.5px;
+  right: 0.5px;
   height: calc(25% + 0px);
   transform-origin: bottom;
-  border-radius: 3px 3px 9px 9px;
+  border-radius: 3px 3px 6px 6px;
   box-shadow:
-    inset 2px 2px 3px rgba(255, 255, 255, 0.4),
-    inset -3px -2px 6px rgba(0, 0, 0, 0.24),
-    inset 0 -3px 4px rgba(0, 0, 0, 0.12);
+    inset 2.5px 2px 4px rgba(255, 255, 255, 0.42),
+    inset -3px -2px 6px rgba(0, 0, 0, 0.26),
+    inset 0 -4px 5px rgba(0, 0, 0, 0.12),
+    inset 0 2px 3px rgba(0, 0, 0, 0.07);
+}
+/* meniscus — soft dome on the liquid surface (painted only where the layer
+ * above isn't covering it, i.e. at every free surface) */
+.unit::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  top: -1.5px;
+  height: 5px;
+  border-radius: 50%;
+  background: inherit;
+  filter: brightness(1.1) saturate(1.04);
+  box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.55);
+}
+/* wet gloss streak just under the surface, biased to the lit (left) side */
+.unit::after {
+  content: "";
+  position: absolute;
+  left: 13%;
+  right: 44%;
+  top: 7%;
+  height: 24%;
+  border-radius: 999px;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.52), rgba(255, 255, 255, 0.14) 58%, transparent);
+  transform: skewX(-8deg);
+  pointer-events: none;
 }
 .unit-ghost {
   animation: unitRise 0.13s ease-out both;
@@ -310,38 +406,57 @@ button {
   background: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.22) 55%,
-    rgba(255, 255, 255, 0.4) 100%
+    rgba(255, 255, 255, 0.18) 55%,
+    rgba(255, 255, 255, 0.34) 100%
   );
   pointer-events: none;
 }
+/* specular glass: soft broad window reflection on the lit (left) side —
+ * gentle fade-in/out instead of a hard bright line — plus a soft top sheen
+ * under the rim and a faint cool reflection on the right */
 .tube-gloss {
   position: absolute;
   inset: 3px;
   border-radius: 7px 7px 17px 17px;
   background:
-    linear-gradient(105deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0.1) 24%, transparent 42%),
-    linear-gradient(265deg, rgba(120, 80, 30, 0.16) 0%, transparent 20%);
+    linear-gradient(90deg, transparent 5%, rgba(255, 255, 255, 0.38) 11%, rgba(255, 255, 255, 0.18) 16%, rgba(255, 255, 255, 0.05) 24%, transparent 33%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0.14) 14%, rgba(255, 255, 255, 0.04) 42%, transparent 60%),
+    linear-gradient(265deg, rgba(12, 34, 54, 0.2) 0%, transparent 16%),
+    linear-gradient(272deg, rgba(255, 255, 255, 0.3) 1%, transparent 10%);
   pointer-events: none;
 }
+/* thick 3D glass mouth: softly glowing rim + darker hollow opening inside it */
 .tube-rim {
   position: absolute;
-  top: -3px;
+  top: -4px;
   left: -3px;
   right: -3px;
-  height: 11px;
-  border-radius: 11px 11px 6px 6px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.3));
-  box-shadow: 0 2px 3px rgba(120, 80, 30, 0.18);
+  height: 12px;
+  border-radius: 12px 12px 7px 7px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(228, 242, 250, 0.5) 46%, rgba(178, 208, 226, 0.28) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    inset 0 -2px 3px rgba(118, 150, 172, 0.35),
+    0 2px 4px rgba(6, 24, 40, 0.28);
   pointer-events: none;
+}
+.tube-rim::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 2px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 42%, rgba(16, 42, 62, 0.44) 0%, rgba(16, 42, 62, 0.16) 68%, transparent 100%);
 }
 .tube-selected {
   transform: translateY(-16px) scale(1.05) rotateX(7deg);
   box-shadow:
-    inset 0 3px 6px rgba(255, 255, 255, 0.65),
-    inset 0 -9px 14px rgba(120, 80, 30, 0.2),
-    0 16px 26px rgba(120, 80, 30, 0.3),
-    0 0 0 3px rgba(245, 158, 11, 0.8);
+    inset 0 2px 4px rgba(255, 255, 255, 0.7),
+    inset 0 -10px 16px rgba(14, 42, 71, 0.18),
+    0 18px 30px rgba(6, 24, 40, 0.4),
+    0 0 0 3px rgba(245, 158, 11, 0.85);
 }
 .tube-hinted {
   animation: hintPulse 0.75s ease-in-out infinite;
@@ -350,15 +465,15 @@ button {
   0%,
   100% {
     box-shadow:
-      inset 0 -9px 14px rgba(120, 80, 30, 0.2),
+      inset 0 -10px 16px rgba(14, 42, 71, 0.18),
       0 0 0 3px rgba(52, 211, 153, 0.85),
-      0 10px 20px rgba(120, 80, 30, 0.26);
+      0 12px 22px rgba(6, 24, 40, 0.35);
   }
   50% {
     box-shadow:
-      inset 0 -9px 14px rgba(120, 80, 30, 0.2),
+      inset 0 -10px 16px rgba(14, 42, 71, 0.18),
       0 0 0 7px rgba(52, 211, 153, 0.4),
-      0 10px 20px rgba(120, 80, 30, 0.26);
+      0 12px 22px rgba(6, 24, 40, 0.35);
   }
 }
 .tube-shake {
@@ -565,11 +680,12 @@ button {
   transform-style: preserve-3d;
 }
 .shop-card-3d:hover {
-  transform: perspective(620px) rotateX(5deg) translateY(-3px);
-  box-shadow: 0 12px 26px rgba(120, 80, 30, 0.24);
+  transform: perspective(620px) rotateX(3deg) translateY(-4px);
+  box-shadow: 0 14px 28px rgba(120, 80, 30, 0.18);
 }
 .shop-card-3d:active {
-  transform: perspective(620px) rotateX(0deg) scale(0.95);
+  transform: perspective(620px) rotateX(0deg) scale(0.96);
+  box-shadow: 0 4px 10px rgba(120, 80, 30, 0.12);
 }
 .pedestal-3d {
   perspective: 700px;

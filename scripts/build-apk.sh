@@ -23,8 +23,8 @@
 set -euo pipefail
 
 API_BASE="${API_BASE:-https://colormonor.vercel.app}"
-VER_NAME="1.1.4"
-VER_CODE="6"
+VER_NAME="1.1.7"
+VER_CODE="9"
 KS="keys/color-manor-release.keystore"
 KS_ALIAS="colormanor"
 KS_PASS="${KS_PASS:-Manor1404Apk!}"
@@ -186,6 +186,22 @@ if missing:
     print("MISSING REFS:", missing)
     sys.exit(1)
 print("✓ all HTML-referenced assets resolve inside the APK")
+
+# ---- self-check 4 (v1.1.5): admin entries point at the LIVE panel.
+# The Settings link and the hidden 5-tap entry must build their URL from
+# getApiBase()+"/admin". Minifiers may emit either string concat (+"/admin"
+# or +'/admin') or a template literal `…()}/admin` — accept any of the three.
+admin_ok = False
+for n in z.namelist():
+    if n.startswith("assets/www/_next/static/chunks/") and n.endswith(".js"):
+        js = z.read(n)
+        if (b'+"/admin"' in js) or (b"+'/admin'" in js) or b"()}/admin`" in js:
+            admin_ok = True
+            break
+if not admin_ok:
+    print('✗✗✗ admin entry lost the live-panel URL (getApiBase()+"/admin")')
+    sys.exit(1)
+print('✓ admin entries open the live panel (getApiBase()+"/admin")')
 PYEOF
 
 echo ""

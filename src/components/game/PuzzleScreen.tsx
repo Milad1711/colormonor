@@ -10,7 +10,10 @@ import {
   isTubeComplete,
   validateMove,
   findHint,
+  solve,
   type State,
+  type Move,
+  type HintResult,
 } from "@/game/solver";
 import { ECONOMY, starsForMoves } from "@/game/decor";
 import { sfx } from "@/game/audio";
@@ -31,6 +34,9 @@ import {
 import { toast } from "./toast";
 import { syncNow } from "@/game/net";
 
+/** Exact positional key of a board state (tube order matters for the cache). */
+const keyOf = (st: State) => st.map((t) => t.join(",")).join("|");
+
 export function PuzzleScreen() {
   const { t, n, lang } = useT();
   const levelId = useGame((s) => s.activeLevel);
@@ -45,7 +51,7 @@ export function PuzzleScreen() {
 
   const data = useMemo(() => getLevel(levelId), [levelId]);
   const initial = useMemo<State>(() => data.tubes.map((x) => [...x]), [data]);
-  const use3D = useMemo(() => hasWebGL(), []);
+  const use3D = useMemo(() => !window.location.search.includes("domboard") && hasWebGL(), []);
 
   const [tubes, setTubes] = useState<State>(() => initial.map((x) => [...x]));
   const [history, setHistory] = useState<State[]>([]);
@@ -63,6 +69,12 @@ export function PuzzleScreen() {
 
   const boardRef = useRef<TubeBoardApi | null>(null);
   const busyRef = useRef(false);
+  // v1.1.7 hint convergence: the remaining suffix of ONE proven solution from
+  // the current position. Seed on every move (the post-move solve doubles as
+  // the dead-end check) and on every fresh hint; repeated hint presses then
+  // walk a single path to the goal instead of re-deriving different solutions
+  // that could loop back on themselves.
+  const solutionCacheRef = useRef<{ key: string; remaining: Move[] } | null>(null);
 
   const resetLevel = useCallback(() => {
     setTubes(initial.map((x) => [...x]));
@@ -74,6 +86,7 @@ export function PuzzleScreen() {
     setWon(false);
     setResult(null);
     setDeadEnd(false);
+    solutionCacheRef.current = null;
     busyRef.current = false;
     setBusy(false);
   }, [initial]);
@@ -145,8 +158,38 @@ export function PuzzleScreen() {
           sfx.tubeComplete();
           setTimeout(() => setJustCompleted([]), 1200);
         }
+        // v1.1.7 hint cache: when the player just played the recommended move,
+        // ADVANCE the cached suffix — it is itself a proven solution from the
+        // new state, so the hint chain follows ONE convergent path (no loops,
+        // no re-solve). Otherwise drop the cache.
+        const cache = solutionCacheRef.current;
+        let advanced = false;
+        if (cache && cache.key === keyOf(tubes) && cache.remaining.length > 0) {
+          const m0 = cache.remaining[0];
+          if (m0.from === from && m0.to === i && m0.count === count) {
+            solutionCacheRef.current = { key: keyOf(newState), remaining: cache.remaining.slice(1) };
+            advanced = true;
+          } else {
+            solutionCacheRef.current = null;
+          }
+        } else {
+          solutionCacheRef.current = null;
+        }
         if (isSolved(newState)) {
           setTimeout(() => finish(newState, moves + 1), newly.length > 0 ? 700 : 250);
+        } else if (!advanced) {
+          // v1.1.7 post-move guard: verify the new position while the pour
+          // animation already covered the pause. A proven-dead board pops the
+          // dead-end modal at once (no wasted grinding); a solvable board
+          // re-seeds the cache so the next hint press is instant. When the
+          // cached suffix advanced we skip this — the suffix IS a solution.
+          const chk = solve(newState, 120000);
+          if (chk.solution) {
+            solutionCacheRef.current = { key: keyOf(newState), remaining: chk.solution };
+          } else {
+            solutionCacheRef.current = null;
+            if (!chk.truncated) setDeadEnd(true);
+          }
         }
       });
     },
@@ -164,6 +207,7 @@ export function PuzzleScreen() {
     setTubes(prev);
     setMoves((m) => Math.max(0, m - 1));
     setSelected(null);
+    solutionCacheRef.current = null; // state moved backwards — cache invalid
     sfx.undo();
   }, [history, won]);
 
@@ -172,7 +216,22 @@ export function PuzzleScreen() {
     // v1.1.6: solve FIRST, charge AFTER — a truncated search on the hard
     // 6-7 color boards used to be misreported as a dead end and the player
     // still paid coins for it.
-    const h = findHint(tubes);
+    // v1.1.7: if the cache still matches this exact position, its remaining
+    // suffix IS a proven solution from here — skip the search entirely and
+    // keep the hint chain on that single convergent path.
+    const key = keyOf(tubes);
+    const cache = solutionCacheRef.current;
+    let h: HintResult;
+    if (cache && cache.key === key && cache.remaining.length > 0) {
+      h = { kind: "move", mv: cache.remaining[0], solution: cache.remaining };
+    } else {
+      h = findHint(tubes);
+      if (h.kind === "move") {
+        // store the FULL solution: a re-press without moving must show the
+        // SAME move again, not the (illegal) step after it
+        solutionCacheRef.current = { key, remaining: h.solution };
+      }
+    }
     if (h.kind === "dead") {
       setDeadEnd(true);
       return;
@@ -199,16 +258,23 @@ export function PuzzleScreen() {
   return (
     <div className="scene-root flex min-h-dvh flex-col">
       <Backdrop />
+      {/* focused cool backdrop for gameplay: deep blue→green gradient, faint
+          geometry and a vignette so the glossy tubes stay the centre of focus */}
+      <div className="puzzle-backdrop" aria-hidden>
+        <div className="puzzle-sky" />
+        <div className="puzzle-geo" />
+        <div className="puzzle-vignette" />
+      </div>
       {/* header */}
       <header className="flex items-center justify-between gap-2 px-3 pt-3">
         <div className="flex items-center gap-2">
           <BackButton onClick={goLevels} label={t("back")} />
-          <div className="rounded-2xl border border-white/70 bg-white/85 px-3 py-1.5 text-sm font-bold text-stone-700 shadow-[0_3px_10px_rgba(120,80,30,0.15)] backdrop-blur">
+          <div className="rounded-2xl border border-white/60 bg-white/70 px-3 py-1.5 text-sm font-bold text-stone-800 shadow-[0_4px_14px_rgba(3,12,20,0.3)] backdrop-blur-md">
             {t("level")} {n(levelId)}
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <div className="rounded-2xl border border-white/70 bg-white/85 px-3 py-1.5 text-sm font-bold text-stone-700 shadow-[0_3px_10px_rgba(120,80,30,0.15)] backdrop-blur">
+          <div className="rounded-2xl border border-white/60 bg-white/70 px-3 py-1.5 text-sm font-bold text-stone-800 shadow-[0_4px_14px_rgba(3,12,20,0.3)] backdrop-blur-md">
             <span className="opacity-70">{t("moves_label")}: </span>
             <span className="tabular-nums">{n(moves)}</span>
           </div>

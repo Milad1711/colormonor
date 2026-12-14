@@ -31,7 +31,6 @@ import {
   createRenderer,
   disposeObject,
   hasWebGL,
-  makeToonGradient,
 } from "@/game/three-kit";
 import { UNIT_MS, type TubeBoardApi } from "@/game/board-anim";
 
@@ -40,12 +39,16 @@ const UNIT_H = 0.52;
 /** half height of a liquid unit cylinder (unit geo height = UNIT_H * 0.88) */
 const HALF_H = UNIT_H * 0.44;
 const TUBE_R = 0.42;
-const TUBE_H = UNIT_H * 4 + 0.45;
+/** top of the straight body — the liquid column (4 units top out ≈ y 2.19)
+ * always stays below it, so units never poke through the curved shoulder */
+const BODY_TOP = 2.32;
+/** full bottle height: rounded base → body → shoulder → neck → flared lip */
+const GLASS_H = 3.02;
 const SPACING = 1.14;
 /** air gap between the two floating shelf rows */
 const SHELF_GAP = 0.52;
 /** y raise of the upper shelf row */
-const RISE = TUBE_H + SHELF_GAP;
+const RISE = GLASS_H + SHELF_GAP;
 /** two rows only from this tube count up (below → one big row) */
 const TWO_ROWS_FROM = 6;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -84,6 +87,13 @@ interface TubeNode {
   /** idle-bob phase offset so tubes don't float in lockstep */
   floatPhase: number;
   units: THREE.Mesh[];
+  /** soft contact shadow that stays on the ground while the tube lifts */
+  shadow?: THREE.Mesh;
+  shadowMat?: THREE.MeshBasicMaterial;
+  /** cork seal that plugs the mouth while the tube is complete */
+  cork?: THREE.Group;
+  /** dark mouth disc — hidden while the cork is plugged in */
+  mouth?: THREE.Mesh;
 }
 
 interface Burst {
@@ -175,7 +185,6 @@ export const Tubes3D = forwardRef<TubeBoardApi, Tubes3DProps>(function Tubes3D(
     }
 
     const scene = new THREE.Scene();
-    const gradient = makeToonGradient();
 
     const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 80);
     const lookTargetV = new THREE.Vector3(0, 1.2, 0);
@@ -192,28 +201,142 @@ export const Tubes3D = forwardRef<TubeBoardApi, Tubes3DProps>(function Tubes3D(
     };
 
     /* shared resources */
-    const unitGeo = new THREE.CylinderGeometry(TUBE_R - 0.06, TUBE_R - 0.06, UNIT_H * 0.88, 22);
+    const unitGeo = new THREE.CylinderGeometry(TUBE_R - 0.06, TUBE_R - 0.06, UNIT_H * 0.97, 22);
     /** glossy "liquid surface" cap sitting on top of every unit band */
-    const capGeo = new THREE.CylinderGeometry(TUBE_R - 0.03, TUBE_R - 0.05, 0.085, 20);
-    const glassGeo = new THREE.CylinderGeometry(TUBE_R, TUBE_R * 0.9, TUBE_H, 26, 1, false);
+    const capGeo = new THREE.CylinderGeometry(TUBE_R - 0.05, TUBE_R - 0.075, 0.06, 20);
+    /** bottle silhouette: closed rounded base → straight body with a subtle
+     * bulge → cosine shoulder → narrow neck → flared lip with a rolled edge.
+     * Points are evenly spaced in y, so the texture's v ≈ height fraction. */
+    const glassGeo = (() => {
+      const rAt = (y: number) => {
+        if (y < 0.13) return 0.355 + ((y - 0.08) / 0.05) * 0.045; // rounded base
+        if (y < 0.22) return 0.4 + ((y - 0.13) / 0.09) * 0.02;
+        if (y < BODY_TOP)
+          return 0.42 + 0.012 * Math.sin((Math.PI * (y - 0.22)) / (BODY_TOP - 0.22));
+        if (y < 2.66) {
+          // shoulder: cosine ease from the body radius down to the neck
+          const t = (y - BODY_TOP) / (2.66 - BODY_TOP);
+          return 0.155 + 0.265 * Math.pow(Math.cos((t * Math.PI) / 2), 1.15);
+        }
+        if (y < 2.94) return 0.155; // neck
+        if (y < 3.0) return 0.155 + ((y - 2.94) / 0.06) * 0.05; // lip flare
+        return 0.17; // rolled edge at the very top
+      };
+      const pts: THREE.Vector2[] = [
+        new THREE.Vector2(0.02, 0.08), // closed base (no see-through hole)
+        new THREE.Vector2(0.355, 0.08),
+      ];
+      for (let y = 0.11; y < GLASS_H - 0.001; y += 0.03) pts.push(new THREE.Vector2(rAt(y), y));
+      pts.push(new THREE.Vector2(rAt(GLASS_H), GLASS_H));
+      return new THREE.LatheGeometry(pts, 40);
+    })();
     const ringGeo = new THREE.TorusGeometry(TUBE_R + 0.17, 0.035, 8, 30);
-    const hitGeo = new THREE.CylinderGeometry(TUBE_R + 0.16, TUBE_R + 0.16, TUBE_H + 0.35, 10);
+    const hitGeo = new THREE.CylinderGeometry(TUBE_R + 0.16, TUBE_R + 0.16, GLASS_H + 0.35, 10);
+    /* liquids: phong instead of toon — real specular glints + emissive depth
+     * make them read as wet, glossy liquid rather than matte plastic */
     const liqMats = LIQUIDS.map(
-      (c) => new THREE.MeshToonMaterial({ color: new THREE.Color(c.base), gradientMap: gradient, emissive: new THREE.Color(c.dark).multiplyScalar(0.22) }),
+      (c) =>
+        new THREE.MeshPhongMaterial({
+          color: new THREE.Color(c.base),
+          specular: new THREE.Color(0x93a1ab),
+          shininess: 58,
+          emissive: new THREE.Color(c.dark).multiplyScalar(0.16),
+        }),
     );
     const capMats = LIQUIDS.map(
-      (c) => new THREE.MeshPhongMaterial({ color: new THREE.Color(c.light), shininess: 120, specular: 0xffffff, emissive: new THREE.Color(c.light).multiplyScalar(0.18) }),
+      (c) => new THREE.MeshPhongMaterial({ color: new THREE.Color(c.base), shininess: 130, specular: 0xffffff, emissive: new THREE.Color(c.light).multiplyScalar(0.15) }),
     );
+    /** baked glass look, painted per pixel: faint blue-white tint + soft
+     * vertical highlight bands that fade in/out smoothly (NO hard streak
+     * lines) + a soft lip ring + a thicker-looking base. The bands wrap
+     * around u seamlessly, so the lathe seam (front centre) stays invisible.
+     * u mapping: 0 = front centre, 0.25 = right, 0.5 = back, 0.75 = left. */
+    const glassTex = (() => {
+      const W = 512;
+      const H = 512;
+      const cv = document.createElement("canvas");
+      cv.width = W;
+      cv.height = H;
+      const ctx = cv.getContext("2d")!;
+      const img = ctx.createImageData(W, H);
+      const data = img.data;
+      const wrap = (u: number, c: number) => {
+        const d = Math.abs(u - c);
+        return Math.min(d, 1 - d);
+      };
+      const band = (u: number, c: number, s: number) =>
+        Math.exp(-(wrap(u, c) * wrap(u, c)) / (2 * s * s));
+      const sstep = (a: number, b: number, x: number) => {
+        const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
+        return t * t * (3 - 2 * t);
+      };
+        for (let py = 0; py < H; py++) {
+        const v = 1 - py / (H - 1); // v=0 bottle base → v=1 lip
+        const env = sstep(0.05, 0.2, v) * (1 - sstep(0.6, 0.85, v)); // highlight envelope
+        const lip = v > 0.955 ? Math.sin((Math.PI * (v - 0.955)) / 0.045) : 0;
+        const baseGlow = 1 - sstep(0.02, 0.07, v); // thick glass at the base
+        for (let px = 0; px < W; px++) {
+          const u = px / (W - 1);
+          let a =
+            0.04 +
+            0.03 * Math.pow(1 - v, 1.6) + // tint denser towards the base
+            0.015 * sstep(0.86, 0.95, v) + // neck reads slightly denser
+            0.1 * baseGlow +
+            0.26 * lip;
+          a += 0.3 * band(u, 0.82, 0.05) * env; // soft band hugging the lit edge
+          a += 0.45 * band(u, 0.75, 0.024) * env; // thin glint at the silhouette
+          a += 0.15 * band(u, 0.13, 0.045) * env; // faint reflection, right
+          a += 0.07 * band(u, 0.97, 0.05) * env; // whisper at front-left
+          a += 0.3 * lip;
+          const i = (py * W + px) * 4;
+          data[i] = 228;
+          data[i + 1] = 243;
+          data[i + 2] = 252;
+          data[i + 3] = Math.round(Math.min(a, 1) * 255);
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(cv);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    })();
     const glassMat = new THREE.MeshPhongMaterial({
-      color: 0xdff2fb,
+      map: glassTex,
       transparent: true,
-      opacity: 0.16,
-      shininess: 90,
-      specular: 0xffffff,
       depthWrite: false,
       side: THREE.DoubleSide,
+      shininess: 110,
+      specular: new THREE.Color(0x9fd8ff),
     });
-    const rimMat = new THREE.MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, shininess: 80 });
+    const rimMat = new THREE.MeshPhongMaterial({ color: 0xdff0fb, transparent: true, opacity: 0.38, shininess: 95, specular: 0xffffff });
+    /** cork seal for completed bottles */
+    const corkGeo = new THREE.CylinderGeometry(0.115, 0.135, 0.16, 14);
+    const corkCapGeo = new THREE.CylinderGeometry(0.175, 0.175, 0.045, 14);
+    const corkMat = new THREE.MeshPhongMaterial({ color: 0xd2a06a, shininess: 14, specular: 0x6b4a26 });
+    const corkCapMat = new THREE.MeshPhongMaterial({ color: 0xbd8449, shininess: 12, specular: 0x6b4a26 });
+
+    /* dark translucent disc at the mouth so the opening reads as thick glass */
+    const mouthGeo = new THREE.CircleGeometry(0.125, 24);
+    const mouthMat = new THREE.MeshBasicMaterial({ color: 0x14344a, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide });
+    /* soft elliptical contact shadow under every tube (light comes from
+     * top-left, so the blob sits slightly right of the tube base) */
+    const shadowTex = (() => {
+      const cv = document.createElement("canvas");
+      cv.width = 128;
+      cv.height = 128;
+      const ctx = cv.getContext("2d")!;
+      const g = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
+      g.addColorStop(0, "rgba(5, 16, 26, 0.62)");
+      g.addColorStop(0.55, "rgba(5, 16, 26, 0.24)");
+      g.addColorStop(1, "rgba(5, 16, 26, 0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+      return new THREE.CanvasTexture(cv);
+    })();
+    const shadowGeo = new THREE.PlaneGeometry(1.52, 1.04);
+    const shadowMatBase = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.9 });
 
     const bottomY = (k: number) => 0.1 + UNIT_H / 2 + k * UNIT_H;
 
@@ -254,7 +377,7 @@ export const Tubes3D = forwardRef<TubeBoardApi, Tubes3DProps>(function Tubes3D(
       const n = 46;
       const positions = new Float32Array(n * 3);
       const vels = new Float32Array(n * 3);
-      const bounds = { x: 5.7, y: RISE + TUBE_H + 1.4, z: 2.5 };
+      const bounds = { x: 5.7, y: RISE + GLASS_H + 1.4, z: 2.5 };
       for (let i = 0; i < n; i++) {
         positions[i * 3] = (Math.random() * 2 - 1) * bounds.x;
         positions[i * 3 + 1] = Math.random() * bounds.y * 1.4 - 0.4;
@@ -298,7 +421,7 @@ export const Tubes3D = forwardRef<TubeBoardApi, Tubes3DProps>(function Tubes3D(
       const { rows } = layoutFor(n);
       maxCount = Math.max(...rows);
       const width = (maxCount - 1) * SPACING + TUBE_R * 2 + 0.5;
-      const worldTop = maxRowY + TUBE_H + 0.66; // headroom for hover + pour arc
+      const worldTop = maxRowY + GLASS_H + 0.66; // headroom for hover + pour arc
       const worldBottom = -0.22;
       const contentH = worldTop - worldBottom;
       const vFov = (camera.fov * Math.PI) / 180;
@@ -315,9 +438,11 @@ export const Tubes3D = forwardRef<TubeBoardApi, Tubes3DProps>(function Tubes3D(
     }
 
     function buildBoard(state: number[][]) {
-      // clear previous tubes
+      // clear previous tubes + their ground shadows
       for (const n of nodes) {
         n.group.removeFromParent();
+        n.shadow?.removeFromParent();
+        n.shadowMat?.dispose();
         disposeObject(n.group);
       }
       nodes.length = 0;
@@ -329,14 +454,37 @@ export const Tubes3D = forwardRef<TubeBoardApi, Tubes3DProps>(function Tubes3D(
         const group = new THREE.Group();
         group.position.set(x, y, 0);
 
+        /* bottle glass: lathe silhouette with the baked soft-highlight
+         * texture (the profile is built in absolute y — no offset needed) */
         const glass = new THREE.Mesh(glassGeo, glassMat);
-        glass.position.y = TUBE_H / 2 + 0.08;
         group.add(glass);
 
-        const rim = new THREE.Mesh(new THREE.TorusGeometry(TUBE_R + 0.02, 0.045, 10, 26), rimMat);
+        /* thick hollow mouth: dark translucent opening inside the rim */
+        const hole = new THREE.Mesh(mouthGeo, mouthMat);
+        hole.rotation.x = -Math.PI / 2;
+        hole.position.y = GLASS_H - 0.015;
+        group.add(hole);
+
+        /* contact shadow pinned to the shelf height (not to the tube, so it
+         * stays put and fades while the tube bobs / lifts / pours) */
+        const shadow = new THREE.Mesh(shadowGeo, shadowMatBase.clone());
+        shadow.rotation.x = -Math.PI / 2;
+        shadow.position.set(x + 0.12, y - 0.17, 0.01);
+
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.032, 10, 30), rimMat);
         rim.rotation.x = Math.PI / 2;
-        rim.position.y = TUBE_H + 0.08;
+        rim.position.y = GLASS_H - 0.02;
         group.add(rim);
+
+        /* cork seal — plugs the mouth when the tube is completed */
+        const cork = new THREE.Group();
+        const corkBody = new THREE.Mesh(corkGeo, corkMat);
+        const corkTop = new THREE.Mesh(corkCapGeo, corkCapMat);
+        corkTop.position.y = 0.1;
+        cork.add(corkBody, corkTop);
+        cork.position.y = 3.04;
+        cork.visible = false;
+        group.add(cork);
 
         const ringMat = new THREE.MeshBasicMaterial({ color: 0xf5b301, transparent: true, opacity: 0 });
         const ring = new THREE.Mesh(ringGeo, ringMat);
@@ -345,14 +493,17 @@ export const Tubes3D = forwardRef<TubeBoardApi, Tubes3DProps>(function Tubes3D(
         group.add(ring);
 
         const hit = new THREE.Mesh(hitGeo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
-        hit.position.y = TUBE_H / 2;
+        hit.position.y = GLASS_H / 2;
         hit.userData.tubeIndex = i;
         group.add(hit);
 
         const liquid = new THREE.Group();
         group.add(liquid);
 
-        const node: TubeNode = { group, liquid, ring, ringMat, hit, baseX: x, baseY: y, baseZ: 0, floatPhase: i * 0.83 + Math.abs(x) * 0.6, units: [] };
+        const node: TubeNode = { group, liquid, ring, ringMat, hit, cork, mouth: hole, baseX: x, baseY: y, baseZ: 0, floatPhase: i * 0.83 + Math.abs(x) * 0.6, units: [] };
+        node.shadow = shadow;
+        node.shadowMat = shadow.material as THREE.MeshBasicMaterial;
+        scene.add(shadow);
         nodes.push(node);
         boardRoot.add(group);
 
@@ -425,7 +576,7 @@ export const Tubes3D = forwardRef<TubeBoardApi, Tubes3DProps>(function Tubes3D(
       const n = 30;
       const positions = new Float32Array(n * 3);
       const vels = new Float32Array(n * 3);
-      const origin = new THREE.Vector3(node.baseX, node.baseY + TUBE_H * 0.62, node.baseZ);
+      const origin = new THREE.Vector3(node.baseX, node.baseY + GLASS_H * 0.62, node.baseZ);
       for (let i = 0; i < n; i++) {
         positions[i * 3] = origin.x;
         positions[i * 3 + 1] = origin.y;
@@ -545,6 +696,12 @@ export const Tubes3D = forwardRef<TubeBoardApi, Tubes3DProps>(function Tubes3D(
 
       // per-tube visuals
       nodes.forEach((node, i) => {
+        /* contact shadow follows the lift: fades + shrinks as the tube rises */
+        if (node.shadowMat && node.shadow) {
+          const lift = Math.max(0, node.group.position.y - node.baseY);
+          node.shadowMat.opacity = clamp01(0.9 - lift * 1.15) * 0.9;
+          node.shadow.scale.setScalar(Math.max(0.5, 1 - lift * 0.5));
+        }
         if (pouringRef.current !== i) {
           // gentle idle bob around the tube's own shelf height
           const bob = Math.sin(elapsed * 1.15 + node.floatPhase) * 0.07;
@@ -573,6 +730,10 @@ export const Tubes3D = forwardRef<TubeBoardApi, Tubes3DProps>(function Tubes3D(
         const complete = completeRef.current[i] ?? false;
         const isSel = sel === i;
         const isHint = hin !== null && (hin.from === i || hin.to === i);
+        // cork seal: plugged while complete, pulled the moment this tube pours
+        const corked = complete && pouringRef.current !== i;
+        if (node.cork) node.cork.visible = corked;
+        if (node.mouth) node.mouth.visible = !corked;
         if (isSel) {
           node.ringMat.color.setHex(0xf5a623);
           node.ringMat.opacity = 0.7 + Math.sin(elapsed * 7) * 0.25;
@@ -660,7 +821,7 @@ export const Tubes3D = forwardRef<TubeBoardApi, Tubes3DProps>(function Tubes3D(
       pouringRef.current = from;
 
       const home = new THREE.Vector3(nodeF.baseX, nodeF.baseY, nodeF.baseZ);
-      const mouth = new THREE.Vector3(nodeT.baseX, nodeT.baseY + TUBE_H + MOUTH_GAP, nodeT.baseZ);
+      const mouth = new THREE.Vector3(nodeT.baseX, nodeT.baseY + GLASS_H + MOUTH_GAP, nodeT.baseZ);
       const startY = nodeF.group.position.y;
       const startX = nodeF.group.position.x;
 
@@ -675,22 +836,22 @@ export const Tubes3D = forwardRef<TubeBoardApi, Tubes3DProps>(function Tubes3D(
       /* adaptive final tilt: high destinations (bottom row pouring up into the
        * top row) use a shallower hang so the tube never pokes past the top of
        * the viewport. Low destinations keep the full ~130° hang. */
-      const tiltMax = Math.acos(THREE.MathUtils.clamp((mouth.y - fitTopY + 0.5) / TUBE_H, -1, 1));
+      const tiltMax = Math.acos(THREE.MathUtils.clamp((mouth.y - fitTopY + 0.5) / GLASS_H, -1, 1));
       const tiltFinal = THREE.MathUtils.clamp(tiltMax, TILT_FLY, TILT_POUR);
       const sinF = Math.sin(tiltFinal);
       const hang = new THREE.Vector3(
-        mouth.x - TUBE_H * sinF * lean.x,
-        mouth.y - TUBE_H * Math.cos(tiltFinal),
-        mouth.z - TUBE_H * sinF * lean.z,
+        mouth.x - GLASS_H * sinF * lean.x,
+        mouth.y - GLASS_H * Math.cos(tiltFinal),
+        mouth.z - GLASS_H * sinF * lean.z,
       );
       /* keep the hanging base inside the board width — flip the lean if it sticks out */
       const { rows } = layoutFor(Math.max(nodes.length, 1));
       const halfW = ((Math.max(...rows) - 1) / 2) * SPACING + TUBE_R + 0.55;
       if (Math.abs(hang.x) > halfW) {
         lean = new THREE.Vector3(-sideX, 0, CAM_LEAN).normalize();
-        hang.set(mouth.x - TUBE_H * sinF * lean.x, hang.y, mouth.z - TUBE_H * sinF * lean.z);
+        hang.set(mouth.x - GLASS_H * sinF * lean.x, hang.y, mouth.z - GLASS_H * sinF * lean.z);
       }
-      const maxTop = Math.max(...nodes.map((nd) => nd.baseY)) + TUBE_H;
+      const maxTop = Math.max(...nodes.map((nd) => nd.baseY)) + GLASS_H;
       let flyY = maxTop + 0.62;
       if (fitTopY - 0.5 < flyY) flyY = Math.max(maxTop + 0.34, fitTopY - 0.5);
 
@@ -700,7 +861,9 @@ export const Tubes3D = forwardRef<TubeBoardApi, Tubes3DProps>(function Tubes3D(
 
       /* liquid staying behind pools towards the mouth while the tube hangs */
       const remaining = srcLen - count;
-      const slideMax = remaining > 0 ? Math.max(0, TUBE_H - 0.82 - bottomY(remaining - 1)) : 0;
+      /* liquid pools towards the mouth but never leaves the straight body —
+       * a unit pushed into the curved shoulder would poke through the glass */
+      const slideMax = remaining > 0 ? Math.max(0, BODY_TOP - 0.62 - bottomY(remaining - 1)) : 0;
 
       /* ghosts grow in the destination at its exact stack slots */
       const ghosts: THREE.Mesh[] = [];
@@ -901,10 +1064,24 @@ export const Tubes3D = forwardRef<TubeBoardApi, Tubes3DProps>(function Tubes3D(
       glassGeo.dispose();
       ringGeo.dispose();
       hitGeo.dispose();
+      corkGeo.dispose();
+      corkCapGeo.dispose();
+      mouthGeo.dispose();
+      shadowGeo.dispose();
       liqMats.forEach((m) => m.dispose());
       capMats.forEach((m) => m.dispose());
+      glassTex.dispose();
       glassMat.dispose();
       rimMat.dispose();
+      corkMat.dispose();
+      corkCapMat.dispose();
+      mouthMat.dispose();
+      shadowTex.dispose();
+      shadowMatBase.dispose();
+      for (const n of nodes) {
+        n.shadowMat?.dispose();
+        if (n.shadowMat && n.shadowMat.map) n.shadowMat.map.dispose();
+      }
       if (dustRef.current) {
         dustRef.current.points.geometry.dispose();
         dustRef.current.mat.dispose();

@@ -40,7 +40,7 @@ export function GameButton({
     gold:
       "btn-shine bg-gradient-to-b from-yellow-300 via-amber-300 to-amber-400 text-amber-950 border-amber-600/40 shadow-[0_4px_0_#b45309,inset_0_2px_0_rgba(255,255,255,0.6)]",
     ghost:
-      "bg-white/85 text-stone-700 border-stone-300 shadow-[0_3px_0_#d6d3d1]",
+      "border-white/55 bg-white/70 text-stone-700 backdrop-blur-md shadow-[0_3px_0_rgba(148,163,184,0.9),0_6px_16px_rgba(3,12,20,0.24)] hover:bg-white/90",
     danger:
       "bg-gradient-to-b from-rose-400 to-rose-500 text-white border-rose-600/40 shadow-[0_4px_0_#be123c]",
   };
@@ -53,9 +53,10 @@ export function GameButton({
         onClick?.();
       }}
       className={cn(
-        "min-h-11 rounded-2xl border px-5 py-2.5 text-base font-bold transition-all",
-        "active:translate-y-[3px] active:shadow-none",
-        "disabled:opacity-50 disabled:active:translate-y-0 disabled:cursor-not-allowed",
+        "min-h-11 rounded-2xl border px-5 py-2.5 text-base font-bold transition-all duration-150 ease-out",
+        "hover:-translate-y-[1.5px] hover:brightness-[1.05]",
+        "active:translate-y-[3px] active:scale-[0.97] active:shadow-none",
+        "disabled:opacity-50 disabled:active:translate-y-0 disabled:active:scale-100 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:brightness-100",
         variants[variant],
         className,
       )}
@@ -72,8 +73,8 @@ export function CoinBadge({ value, onClick }: { value: number; onClick?: () => v
       type="button"
       onClick={onClick}
       className={cn(
-        "flex items-center gap-1.5 rounded-full border border-white/70 bg-white/85 px-3 py-1 shadow-[0_3px_10px_rgba(120,80,30,0.16)] backdrop-blur",
-        onClick && "cursor-pointer hover:bg-amber-50",
+        "flex items-center gap-1.5 rounded-full border border-white/60 bg-white/70 px-3 py-1 shadow-[0_4px_14px_rgba(3,12,20,0.28)] backdrop-blur-md",
+        onClick && "cursor-pointer transition-colors hover:bg-white/90",
       )}
       title={t(lang, "coins")}
     >
@@ -87,7 +88,7 @@ export function StarBadge({ value }: { value: number }) {
   const { lang } = useT();
   return (
     <div
-      className="flex items-center gap-1.5 rounded-full border border-white/70 bg-white/85 px-3 py-1 shadow-[0_3px_10px_rgba(120,80,30,0.16)] backdrop-blur"
+      className="flex items-center gap-1.5 rounded-full border border-white/60 bg-white/70 px-3 py-1 shadow-[0_4px_14px_rgba(3,12,20,0.28)] backdrop-blur-md"
       title={t(lang, "stars")}
     >
       <StarIcon className="size-5" filled />
@@ -140,7 +141,7 @@ export function BackButton({ onClick, label }: { onClick: () => void; label: str
         onClick();
       }}
       aria-label={label}
-      className="flex min-h-11 min-w-11 items-center justify-center rounded-2xl border border-white/70 bg-white/85 px-3 text-stone-700 shadow-[0_3px_10px_rgba(120,80,30,0.15)] backdrop-blur active:scale-95"
+      className="flex min-h-11 min-w-11 items-center justify-center rounded-2xl border border-white/60 bg-white/70 px-3 text-stone-800 shadow-[0_4px_14px_rgba(3,12,20,0.28)] backdrop-blur-md transition-all duration-150 hover:bg-white/90 active:scale-95"
     >
       <svg viewBox="0 0 24 24" className={cn("size-5", lang === "fa" && "rotate-180")} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d="M15 5l-7 7 7 7" />

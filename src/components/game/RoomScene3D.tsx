@@ -2,10 +2,11 @@
 
 /**
  * RoomScene3D — real 3D interiors for the seven manor wings.
- * Toon-shaded room shell (walls, wainscot, window with sky, floor),
- * furniture from the furniture3d kit placed at each shop slot,
- * glowing golden beams for empty slots (tap → shop), tap-to-switch on
- * owned furniture, drag-to-orbit and a gentle idle sway.
+ * Sunlit room shell (wallpapered walls, dark skirting, parquet floor,
+ * thick-framed window with god rays and a warm light pool), furniture
+ * from the furniture3d kit with real cast shadows, isometric glowing
+ * pedestals for empty slots (tap → shop), tap-to-switch on owned
+ * furniture, drag-to-orbit and a gentle idle sway.
  */
 
 import { useEffect, useRef } from "react";
@@ -16,9 +17,12 @@ import {
   createLightRig,
   createRenderer,
   disposeObject,
+  glowTex,
   hasWebGL,
   makeToonGradient,
   toonMat,
+  wallpaperTex,
+  woodTex,
 } from "@/game/three-kit";
 
 /* --------------------------- room shells --------------------------- */
@@ -73,6 +77,8 @@ interface SlotNode {
   hit: THREE.Mesh;
   ring: THREE.Mesh | null;
   ringMat: THREE.MeshBasicMaterial | null;
+  discMat: THREE.MeshBasicMaterial | null;
+  plus: THREE.Group | null;
   owned: boolean;
 }
 
@@ -122,10 +128,22 @@ export function RoomScene3D({ roomId, decor, onSlotTap, onSlotPositions, classNa
     const shell = SHELLS[roomId] ?? SHELLS.living;
 
     const { hemi, key, fill } = createLightRig(shell.mode === "indoor" ? 0.9 : 1.15);
+    // sunlight streams in through the window: the key light sits high behind
+    // the back wall so furniture shadows fall AWAY from the window (forward)
+    if (shell.mode === "indoor") {
+      const wx = shell.windowX ?? 0;
+      key.position.set(wx * 1.2 + 0.5, 7.5, -3.4);
+      key.target.position.set(-wx * 0.3, 0, 1.4);
+      scene.add(key.target);
+    }
+    key.shadow.normalBias = 0.03;
     scene.add(hemi, key, fill);
 
     const root = new THREE.Group();
     scene.add(root);
+
+    const rayMats: THREE.MeshBasicMaterial[] = []; // god-ray shafts
+    let poolMat: THREE.MeshBasicMaterial | null = null; // sun pool on the floor
 
     const disposables: THREE.Object3D[] = [];
     const track = <T extends THREE.Object3D>(o: T): T => {
@@ -139,8 +157,8 @@ export function RoomScene3D({ roomId, decor, onSlotTap, onSlotPositions, classNa
 
     /* ------------------------- shell ------------------------- */
 
-    function plane(w: number, h: number, color: number, pos: [number, number, number], rot?: [number, number, number]): THREE.Mesh {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), toonMat(color, gradient));
+    function plane(w: number, h: number, color: number, pos: [number, number, number], rot?: [number, number, number], mat?: THREE.Material): THREE.Mesh {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat ?? toonMat(color, gradient));
       m.position.set(...pos);
       if (rot) m.rotation.set(...rot);
       root.add(m);
@@ -150,23 +168,60 @@ export function RoomScene3D({ roomId, decor, onSlotTap, onSlotPositions, classNa
     function buildWindow(cx: number, w: number, h: number) {
       const g = new THREE.Group();
       g.position.set(cx, 1.85, -2.16);
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.18, h + 0.18, 0.1), toonMat(0x8a5a33, gradient));
-      g.add(frame);
+      const woodDark = toonMat(0x8a5a33, gradient);
+      const woodLight = toonMat(0xa9713f, gradient);
+      // sky seen through the opening (glass recessed behind the frame)
       const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: 0xbfe3f0 }));
-      glass.position.z = 0.06;
+      glass.position.z = -0.03;
       g.add(glass);
       const sun = new THREE.Mesh(new THREE.CircleGeometry(0.16, 14), new THREE.MeshBasicMaterial({ color: 0xffe9a8 }));
-      sun.position.set(-w * 0.22, h * 0.22, 0.07);
+      sun.position.set(-w * 0.22, h * 0.22, -0.02);
       g.add(sun);
       const hill = new THREE.Mesh(new THREE.PlaneGeometry(w, h * 0.34), new THREE.MeshBasicMaterial({ color: 0xa8d8a0 }));
-      hill.position.set(0, -h * 0.3, 0.07);
+      hill.position.set(0, -h * 0.3, -0.02);
       g.add(hill);
-      const barV = new THREE.Mesh(new THREE.BoxGeometry(0.05, h, 0.03), toonMat(0x8a5a33, gradient));
-      barV.position.z = 0.08;
+      // real frame: four border boxes around the glass, protruding into the room
+      const F = 0.2; // border thickness
+      const D = 0.22; // frame depth
+      for (const [bw, bh, bx, by] of [
+        [w + 2 * F, F, 0, h / 2 + F / 2],
+        [w + 2 * F, F, 0, -h / 2 - F / 2],
+        [F, h, -w / 2 - F / 2, 0],
+        [F, h, w / 2 + F / 2, 0],
+      ] as const) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, D), woodLight);
+        b.position.set(bx, by, 0);
+        g.add(b);
+      }
+      // darker inner lip stepping slightly forward — thick, real joinery look
+      for (const [bw, bh, bx, by] of [
+        [w + 0.14, 0.06, 0, h / 2 + 0.03],
+        [w + 0.14, 0.06, 0, -h / 2 - 0.03],
+        [0.06, h + 0.14, -w / 2 - 0.03, 0],
+        [0.06, h + 0.14, w / 2 + 0.03, 0],
+      ] as const) {
+        const lip = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.06), woodDark);
+        lip.position.set(bx, by, 0.07);
+        g.add(lip);
+      }
+      // mullions crossing the glass
+      const barV = new THREE.Mesh(new THREE.BoxGeometry(0.06, h, 0.06), woodDark);
+      barV.position.z = 0;
       g.add(barV);
-      const barH = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, 0.03), toonMat(0x8a5a33, gradient));
-      barH.position.z = 0.08;
+      const barH = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, 0.06), woodDark);
+      barH.position.z = 0;
       g.add(barH);
+      // soft daylight halo spilling over the frame onto the wall
+      const glow = new THREE.Mesh(
+        new THREE.PlaneGeometry(w * 1.7, h * 1.7),
+        new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xd6eef7, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false }),
+      );
+      glow.position.z = 0.14;
+      g.add(glow);
+      // windowsill ledge protruding into the room
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.1, 0.42), woodLight);
+      sill.position.set(0, -(h / 2) - F - 0.06, 0.04);
+      g.add(sill);
       root.add(g);
     }
 
@@ -190,6 +245,8 @@ export function RoomScene3D({ roomId, decor, onSlotTap, onSlotPositions, classNa
           root.add(ball);
         }
         plane(ROOM_W, ROOM_D, shell.floor, [0, 0, 0], [-Math.PI / 2, 0, 0]);
+        // lawn receives the sun's real shadows, same as indoor floors
+        (root.children[root.children.length - 1] as THREE.Mesh).receiveShadow = true;
         // flower dots on the lawn
         for (let i = 0; i < 14; i++) {
           const fx = (Math.random() * 2 - 1) * 3.2;
@@ -202,34 +259,81 @@ export function RoomScene3D({ roomId, decor, onSlotTap, onSlotPositions, classNa
         return;
       }
 
-      // back wall (+ window)
-      plane(ROOM_W, WALL_H, shell.wall, [0, WALL_H / 2, -2.2]);
+      // back wall (+ window) — subtle wallpaper texture for depth
+      const backWall = plane(
+        ROOM_W,
+        WALL_H,
+        shell.wall,
+        [0, WALL_H / 2, -2.2],
+        undefined,
+        toonMat(shell.wall, gradient, { map: wallpaperTex(7, 1.4) }),
+      );
+      backWall.receiveShadow = true;
       if (shell.windowX !== undefined) {
         buildWindow(shell.windowX, shell.windowW ?? 1.2, shell.windowH ?? 1.5);
       }
       // side walls
-      plane(ROOM_D, WALL_H, shell.wall, [-ROOM_W / 2, WALL_H / 2, 0], [0, Math.PI / 2, 0]);
-      plane(ROOM_D, WALL_H, shell.wall, [ROOM_W / 2, WALL_H / 2, 0], [0, -Math.PI / 2, 0]);
+      plane(ROOM_D, WALL_H, shell.wall, [-ROOM_W / 2, WALL_H / 2, 0], [0, Math.PI / 2, 0], toonMat(shell.wall, gradient, { map: wallpaperTex(3, 1.4) }));
+      plane(ROOM_D, WALL_H, shell.wall, [ROOM_W / 2, WALL_H / 2, 0], [0, -Math.PI / 2, 0], toonMat(shell.wall, gradient, { map: wallpaperTex(3, 1.4) }));
       // ceiling
       plane(ROOM_W, ROOM_D, 0xfff6e8, [0, CEIL_Y, 0], [Math.PI / 2, 0, 0]);
-      // floor
-      plane(ROOM_W, ROOM_D, shell.floor, [0, 0, 0], [-Math.PI / 2, 0, 0]);
-      // floor planks hint
+      // parquet wood floor (grain + plank joints, tinted per room)
+      const floor = plane(ROOM_W, ROOM_D, shell.floor, [0, 0, 0], [-Math.PI / 2, 0, 0], toonMat(shell.floor, gradient, { map: woodTex(3, 2) }));
+      floor.receiveShadow = true;
+      // plank joints across the parquet for perspective
       for (let i = 1; i < 6; i++) {
         const line = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 0.005, 0.02), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.08 }));
         line.position.set(0, 0.01, -2.2 + i * (ROOM_D / 6));
         root.add(line);
       }
-      // wainscot band + skirting
+      // wainscot band + rail
       const band = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 0.9, 0.06), toonMat(shell.wallAlt, gradient));
       band.position.set(0, 0.85, -2.17);
       root.add(band);
       const rail = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 0.07, 0.1), toonMat(0xd9bf98, gradient));
       rail.position.set(0, 1.32, -2.16);
       root.add(rail);
-      const skirt = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 0.14, 0.1), toonMat(0xd9bf98, gradient));
-      skirt.position.set(0, 0.07, -2.16);
+      // pronounced dark skirting (baseboard) + highlight strip on every wall
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 0.16, 0.1), toonMat(0xa9825a, gradient));
+      skirt.position.set(0, 0.08, -2.16);
       root.add(skirt);
+      const skirtTop = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 0.035, 0.12), toonMat(0xd9bf98, gradient));
+      skirtTop.position.set(0, 0.175, -2.155);
+      root.add(skirtTop);
+      for (const sx of [-1, 1]) {
+        const sideSkirt = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, ROOM_D), toonMat(0xa9825a, gradient));
+        sideSkirt.position.set(sx * (ROOM_W / 2 - 0.05), 0.08, 0);
+        root.add(sideSkirt);
+        const sideTop = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.035, ROOM_D), toonMat(0xd9bf98, gradient));
+        sideTop.position.set(sx * (ROOM_W / 2 - 0.05), 0.175, 0);
+        root.add(sideTop);
+      }
+
+      // god rays: three soft sun shafts slanting from the window to the floor
+      if (shell.mode === "indoor" && shell.windowX !== undefined) {
+        const cx = shell.windowX;
+        const w = shell.windowW ?? 1.2;
+        for (let i = 0; i < 3; i++) {
+          const ray = new THREE.Mesh(
+            new THREE.PlaneGeometry(w * 0.5, 4.0),
+            new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffdf8a, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+          );
+          ray.position.set(cx + (i - 1) * w * 0.3, 1.2, -0.75);
+          ray.rotation.x = -0.55;
+          ray.rotation.z = (i - 1) * 0.07;
+          root.add(ray);
+          rayMats.push(ray.material as THREE.MeshBasicMaterial);
+        }
+        // warm light pool where the sunlight lands on the parquet
+        const pool = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.7, 3.4),
+          new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffe9b0, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false }),
+        );
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(cx * 0.82, 0.025, 0.5);
+        root.add(pool);
+        poolMat = pool.material as THREE.MeshBasicMaterial;
+      }
 
       if (shell.mode === "greenhouse") {
         // glass panels with wooden beams
@@ -295,13 +399,15 @@ export function RoomScene3D({ roomId, decor, onSlotTap, onSlotPositions, classNa
     }
 
     function makeShadow(item: string, scale: number, x: number, z: number) {
-      const r = furnitureFootprint(item) * scale * 0.75;
+      const r = furnitureFootprint(item) * scale * 0.8;
       const shadow = new THREE.Mesh(
-        new THREE.CircleGeometry(r, 18),
-        new THREE.MeshBasicMaterial({ color: 0x3a2a18, transparent: true, opacity: 0.16, depthWrite: false }),
+        new THREE.CircleGeometry(r, 20),
+        new THREE.MeshBasicMaterial({ map: glowTex(), color: 0x3a2a18, transparent: true, opacity: 0.22, depthWrite: false }),
       );
       shadow.rotation.x = -Math.PI / 2;
-      shadow.position.set(x, 0.02, z);
+      // sun comes from the window side → soft shadow stretched forward
+      shadow.scale.set(1, 1.3, 1);
+      shadow.position.set(x, 0.02, z + r * 0.3);
       decorGroup.add(shadow);
     }
 
@@ -329,27 +435,61 @@ export function RoomScene3D({ roomId, decor, onSlotTap, onSlotPositions, classNa
         if (owned) {
           const model = buildFurniture(slot.item, owned.variant, gradient);
           if (model) {
+            // real cast shadows: every solid mesh drops a shadow on the floor
+            model.traverse((o) => {
+              if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+            });
             anchor.add(model);
             const s = Math.min(slot.scale, 1.35);
             model.scale.setScalar(s);
           }
-          // floor shadows only for free-standing items
+          // soft grounding blob under free-standing items
           const onFloor = !slot.anchorTop && (slot.place ?? "floor") === "floor";
           if (onFloor) makeShadow(slot.item, Math.min(slot.scale, 1.35), x, z);
         } else {
-          // golden "build here" marker: pulsing ring + light beam
-          const beam = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.14, 0.2, slot.anchorTop ? 0.5 : 1.1, 12, 1, true),
-            new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }),
-          );
-          beam.position.y = slot.anchorTop ? -0.45 : 0.6;
-          anchor.add(beam);
-          const ringMat = new THREE.MeshBasicMaterial({ color: 0xf5b301, transparent: true, opacity: 0.8 });
-          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 8, 24), ringMat);
+          // empty slot marker: isometric glowing pedestal for floor spots,
+          // floating ring + beam for wall / hanging spots
+          const onFloor = !slot.anchorTop && (slot.place ?? "floor") === "floor";
+          let discMat: THREE.MeshBasicMaterial | null = null;
+          let plus: THREE.Group | null = null;
+          if (onFloor) {
+            const disc = new THREE.Mesh(
+              new THREE.PlaneGeometry(1.15, 1.15),
+              new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffc94d, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }),
+            );
+            disc.rotation.x = -Math.PI / 2;
+            disc.position.y = 0.015;
+            anchor.add(disc);
+            discMat = disc.material as THREE.MeshBasicMaterial;
+            const baseSide = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.5, 0.05, 22), toonMat(0xe3cba6, gradient));
+            baseSide.position.y = 0.025;
+            anchor.add(baseSide);
+            const baseTop = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.44, 0.07, 22), toonMat(0xfff3dd, gradient));
+            baseTop.position.y = 0.08;
+            anchor.add(baseTop);
+          }
+          const ringMat = new THREE.MeshBasicMaterial({ color: 0xf5b301, transparent: true, opacity: 0.9 });
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.04, 8, 26), ringMat);
           ring.rotation.x = Math.PI / 2;
-          ring.position.y = slot.anchorTop ? -0.2 : 0.05;
+          ring.position.y = onFloor ? 0.14 : slot.anchorTop ? -0.2 : 0.05;
           anchor.add(ring);
-          const node: SlotNode = { slotId: slot.id, anchor, hit: null as unknown as THREE.Mesh, ring, ringMat, owned: false };
+          const beam = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.12, 0.22, slot.anchorTop ? 0.5 : 1.3, 12, 1, true),
+            new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false }),
+          );
+          beam.position.y = slot.anchorTop ? -0.45 : onFloor ? 0.85 : 0.6;
+          anchor.add(beam);
+          if (onFloor) {
+            // small golden plus hovering over the pedestal, gently bobbing
+            plus = new THREE.Group();
+            const pmat = new THREE.MeshBasicMaterial({ color: 0xffd24d });
+            plus.add(new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.05, 0.05), pmat));
+            plus.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.17, 0.05), pmat));
+            plus.position.y = 0.52;
+            plus.userData.baseY = 0.52;
+            anchor.add(plus);
+          }
+          const node: SlotNode = { slotId: slot.id, anchor, hit: null as unknown as THREE.Mesh, ring, ringMat, discMat, plus, owned: false };
           // invisible hit target
           const hit = new THREE.Mesh(
             new THREE.CylinderGeometry(0.55, 0.55, slot.anchorTop ? 1 : 1.6, 8),
@@ -372,7 +512,7 @@ export function RoomScene3D({ roomId, decor, onSlotTap, onSlotPositions, classNa
           hit.position.y = slot.anchorTop ? 0.3 : 0.9;
           hit.userData.slotId = slot.id;
           anchor.add(hit);
-          slots.push({ slotId: slot.id, anchor, hit, ring: null, ringMat: null, owned: true });
+          slots.push({ slotId: slot.id, anchor, hit, ring: null, ringMat: null, discMat: null, plus: null, owned: true });
         }
       });
     }
@@ -481,16 +621,26 @@ export function RoomScene3D({ roomId, decor, onSlotTap, onSlotPositions, classNa
       );
       camera.lookAt(camTarget);
 
-      // pulsing rings for empty slots
+      // pulsing rings for empty slots + drifting sunlight
       for (const s of slotsRef.current) {
         if (s.ring && s.ringMat && !s.owned) {
           const phase = (s.ring.userData.phase as number) ?? 0;
-          s.ringMat.opacity = 0.45 + Math.sin(elapsed * 3.4 + phase) * 0.3;
+          s.ringMat.opacity = 0.55 + Math.sin(elapsed * 3.4 + phase) * 0.3;
           const sc = 1 + Math.sin(elapsed * 3.4 + phase) * 0.12;
           s.ring.scale.setScalar(sc);
           s.ring.rotation.z = elapsed * 0.8;
+          if (s.discMat) s.discMat.opacity = 0.34 + Math.sin(elapsed * 3.4 + phase) * 0.16;
+          if (s.plus) {
+            s.plus.rotation.y = elapsed * 1.5;
+            s.plus.position.y = (s.plus.userData.baseY as number) + Math.sin(elapsed * 2.6 + phase) * 0.05;
+          }
         }
       }
+
+      // god rays & light pool breathe gently
+      const breathe = Math.sin(elapsed * 1.25);
+      for (const m of rayMats) m.opacity = 0.19 + breathe * 0.06;
+      if (poolMat) poolMat.opacity = 0.32 + breathe * 0.07;
 
       reportPositions(elapsed);
       renderer.render(scene, camera);
@@ -520,8 +670,9 @@ export function RoomScene3D({ roomId, decor, onSlotTap, onSlotPositions, classNa
       slotsRef.current = [];
       apiRef.current = null;
       disposables.forEach((o) => disposeObject(o));
+      disposeObject(root);
       disposeObject(decorGroup);
-      decorGroup.removeFromParent();
+      root.removeFromParent();
       scene.clear();
       renderer.dispose();
       canvas.remove();

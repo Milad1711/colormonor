@@ -40,7 +40,9 @@ export function Backdrop() {
   return (
     <div className="scene-backdrop" aria-hidden>
       <div className="scene-sky" />
+      <div className="scene-rays" />
       <div className="scene-sun" />
+      <div className="scene-ground" />
 
       <Cloud className="cloud absolute" style={{ top: "7%", left: "5%", width: "22vw", maxWidth: 170, animationDuration: "12s" }} />
       <Cloud className="cloud absolute" style={{ top: "16%", right: "6%", width: "17vw", maxWidth: 140, animationDuration: "9s", animationDelay: "0.8s", opacity: 0.9 }} />

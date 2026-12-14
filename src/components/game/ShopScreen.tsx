@@ -173,8 +173,8 @@ export function ShopScreen() {
                 openDetail(it.id);
               }}
               className={cn(
-                "shop-card-3d relative flex flex-col items-center rounded-3xl border-2 bg-white/90 p-2.5 text-center shadow-[0_6px_16px_rgba(120,80,30,0.14)] backdrop-blur",
-                owned ? "border-emerald-300" : "border-amber-200",
+                "shop-card-3d relative flex flex-col items-center rounded-3xl border bg-white p-2.5 text-center shadow-[0_2px_10px_rgba(120,80,30,0.08)]",
+                owned ? "border-emerald-200" : "border-amber-100",
                 locked && "border-stone-200",
                 contextItem === it.id && "ring-2 ring-orange-400",
               )}
@@ -191,16 +191,19 @@ export function ShopScreen() {
                 {t(roomDef.nameKey)} · {t(slotPlaceKey(slot))}
               </span>
               {locked ? (
-                <span className="mt-0.5 flex items-center gap-1 rounded-full bg-stone-200 px-2 py-0.5 text-[10px] font-black text-stone-600">
+                <span className="mt-0.5 flex items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-black text-stone-600">
                   <StarIcon className="size-3" filled />
                   {n(roomDef.unlockStars)} · {t("room_locked_title")}
                 </span>
               ) : owned ? (
-                <span className="mt-0.5 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-black text-emerald-700">
+                <span className="mt-0.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-black text-emerald-600">
                   {t("owned")}
                 </span>
               ) : (
-                <span className="mt-0.5 text-[11px] font-bold text-amber-700">
+                <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-gradient-to-b from-amber-400 to-orange-400 px-3 py-1 text-[11px] font-black text-white shadow-[0_2px_6px_rgba(234,130,20,0.35)]">
+                  <svg viewBox="0 0 24 24" className="size-3.5" aria-hidden>
+                    <circle cx="12" cy="12" r="9" fill="#ffffff" opacity="0.9" />
+                  </svg>
                   {t("buy")}: {n(it.prices[0])}+
                 </span>
               )}
@@ -263,8 +266,8 @@ export function ShopScreen() {
                         setSelVariant(v);
                       }}
                       className={cn(
-                        "flex flex-col items-center rounded-2xl border-2 p-1.5 text-center transition-all active:scale-95",
-                        selVariant === v ? "border-orange-400 bg-orange-50" : "border-stone-200 bg-white",
+                        "flex flex-col items-center rounded-2xl border-2 bg-white p-1.5 text-center transition-all duration-150 hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-[0_6px_14px_rgba(120,80,30,0.14)] active:scale-95",
+                        selVariant === v ? "border-orange-400 bg-orange-50" : "border-stone-200",
                       )}
                     >
                       <DecorPreview item={detail} variant={v} className="h-14 w-full" />
@@ -313,8 +316,8 @@ export function ShopScreen() {
                     disabled={!!owned && owned.variant === selVariant}
                     onClick={() => purchase(detail, selVariant)}
                     className={cn(
-                      "flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl text-base font-black text-white shadow-[0_4px_0_rgba(0,0,0,0.18)] transition-all active:translate-y-[3px] active:shadow-none disabled:opacity-50",
-                      isSwitch ? "bg-gradient-to-b from-sky-500 to-teal-500" : "bg-gradient-to-b from-amber-400 to-orange-500",
+                      "btn-shine flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl text-base font-black text-white shadow-[0_4px_0_rgba(0,0,0,0.18)] transition-all duration-150 hover:scale-[1.02] hover:brightness-105 active:translate-y-[3px] active:scale-[0.98] active:shadow-none disabled:opacity-50 disabled:hover:scale-100",
+                      isSwitch ? "bg-gradient-to-b from-sky-500 to-teal-500" : "bg-gradient-to-b from-amber-400 via-orange-400 to-orange-500",
                     )}
                   >
                     {isSwitch ? t("switch_item") : t("buy")}
@@ -349,8 +352,10 @@ function CatTab({ active, label, onClick }: { active: boolean; label: string; on
         onClick();
       }}
       className={cn(
-        "min-h-9 shrink-0 rounded-full px-3.5 text-sm font-black transition-colors",
-        active ? "bg-orange-500 text-white shadow" : "bg-white/80 text-stone-500 border border-stone-200",
+        "min-h-9 shrink-0 rounded-full px-3.5 text-sm font-black transition-all duration-150 active:scale-95",
+        active
+          ? "bg-gradient-to-b from-amber-400 to-orange-500 text-white shadow-[0_3px_10px_rgba(234,130,20,0.35)]"
+          : "border border-stone-200 bg-white/90 text-stone-500 hover:border-amber-300 hover:text-amber-700",
       )}
     >
       {label}

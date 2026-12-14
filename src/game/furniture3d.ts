@@ -9,7 +9,7 @@
  */
 
 import * as THREE from "three";
-import { toonMat } from "./three-kit";
+import { fabricTex, glowTex, toonMat, woodTex } from "./three-kit";
 
 export type StyleIdx = 0 | 1 | 2; // classic / modern / rustic
 
@@ -72,6 +72,42 @@ function glowBall(parent: THREE.Object3D, r: number, x = 0, y = 0, z = 0): THREE
   const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 10), new THREE.MeshBasicMaterial({ color: GLOW }));
   m.position.set(x, y, z);
   parent.add(m);
+  // soft additive halo around the bulb — lamps visibly emit light
+  const halo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: glowTex(),
+      color: 0xffe6a3,
+      transparent: true,
+      opacity: 0.5,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  halo.scale.setScalar(Math.max(r * 7.5, 0.45));
+  halo.position.set(x, y, z);
+  parent.add(halo);
+  return m;
+}
+
+/* material helpers: textured fabric / wood + polished metal ------------- */
+
+/** Toon material with the fabric-weave texture tinted by `color`. */
+function fab(color: number, grad: THREE.DataTexture, rx = 3, ry = 3): THREE.MeshToonMaterial {
+  return toonMat(color, grad, { map: fabricTex(rx, ry) });
+}
+/** Toon material with the wood-grain texture tinted by `color`. */
+function wd(color: number, grad: THREE.DataTexture, rx = 2, ry = 2): THREE.MeshToonMaterial {
+  return toonMat(color, grad, { map: woodTex(rx, ry) });
+}
+/** Polished metal — catches a specular highlight from the key light. */
+function metalShine(color: number): THREE.MeshPhongMaterial {
+  return new THREE.MeshPhongMaterial({ color, shininess: 90, specular: 0x9a9a9a });
+}
+/** Box with an arbitrary (pre-built) material. */
+function boxMat(parent: THREE.Object3D, w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  parent.add(m);
   return m;
 }
 
@@ -85,13 +121,16 @@ function legs4(parent: G, grad: THREE.DataTexture, color: number, h: number, w: 
 
 function buildSofa(st: StylePalette, grad: THREE.DataTexture): G {
   const g = grp("sofa");
-  box(g, 1.7, 0.42, 0.78, st.wood, grad, 0, 0.26, 0); // frame
-  box(g, 1.62, 0.18, 0.7, st.fabricSoft, grad, 0, 0.5, 0); // seat base
-  box(g, 1.7, 0.62, 0.2, st.fabric, grad, 0, 0.68, -0.29); // back
-  box(g, 0.18, 0.34, 0.78, st.fabric, grad, -0.76, 0.62, 0); // arms
-  box(g, 0.18, 0.34, 0.78, st.fabric, grad, 0.76, 0.62, 0);
-  box(g, 0.66, 0.12, 0.56, st.cushion, grad, -0.32, 0.63, 0.02);
-  box(g, 0.66, 0.12, 0.56, st.cushion, grad, 0.32, 0.63, 0.02);
+  boxMat(g, 1.7, 0.42, 0.78, wd(st.wood, grad), 0, 0.26, 0); // frame
+  boxMat(g, 1.62, 0.18, 0.7, fab(st.fabricSoft, grad, 5, 2), 0, 0.5, 0); // seat base
+  boxMat(g, 1.7, 0.62, 0.2, fab(st.fabric, grad, 5, 2), 0, 0.68, -0.29); // back
+  boxMat(g, 0.18, 0.34, 0.78, fab(st.fabric, grad, 1, 4), -0.76, 0.62, 0); // arms
+  boxMat(g, 0.18, 0.34, 0.78, fab(st.fabric, grad, 1, 4), 0.76, 0.62, 0);
+  boxMat(g, 0.66, 0.12, 0.56, fab(st.cushion, grad, 3, 3), -0.32, 0.63, 0.02);
+  boxMat(g, 0.66, 0.12, 0.56, fab(st.cushion, grad, 3, 3), 0.32, 0.63, 0.02);
+  // seam groove between the seat cushions + piping along their front edge
+  box(g, 0.045, 0.125, 0.56, st.fabric, grad, 0, 0.628, 0.02);
+  box(g, 1.28, 0.028, 0.03, st.fabric, grad, 0, 0.585, 0.3);
   box(g, 0.3, 0.26, 0.08, st.accent, grad, -0.3, 0.82, -0.16); // pillow
   box(g, 0.3, 0.26, 0.08, st.fabricSoft, grad, 0.34, 0.8, -0.16);
   legs4(g, grad, st.woodDark, 0.1, 0.72, 0.28);
@@ -100,11 +139,11 @@ function buildSofa(st: StylePalette, grad: THREE.DataTexture): G {
 
 function buildArmchair(st: StylePalette, grad: THREE.DataTexture): G {
   const g = grp("armchair");
-  box(g, 0.9, 0.4, 0.72, st.wood, grad, 0, 0.25, 0);
-  box(g, 0.84, 0.16, 0.62, st.fabricSoft, grad, 0, 0.47, 0);
-  box(g, 0.9, 0.56, 0.18, st.fabric, grad, 0, 0.66, -0.27);
-  box(g, 0.14, 0.3, 0.7, st.fabric, grad, -0.38, 0.58, 0);
-  box(g, 0.14, 0.3, 0.7, st.fabric, grad, 0.38, 0.58, 0);
+  boxMat(g, 0.9, 0.4, 0.72, wd(st.wood, grad), 0, 0.25, 0);
+  boxMat(g, 0.84, 0.16, 0.62, fab(st.fabricSoft, grad, 4, 3), 0, 0.47, 0);
+  boxMat(g, 0.9, 0.56, 0.18, fab(st.fabric, grad, 4, 2), 0, 0.66, -0.27);
+  boxMat(g, 0.14, 0.3, 0.7, fab(st.fabric, grad, 1, 4), -0.38, 0.58, 0);
+  boxMat(g, 0.14, 0.3, 0.7, fab(st.fabric, grad, 1, 4), 0.38, 0.58, 0);
   box(g, 0.24, 0.2, 0.08, st.accent, grad, 0, 0.72, -0.14);
   legs4(g, grad, st.woodDark, 0.1, 0.34, 0.26);
   return g;
@@ -113,11 +152,13 @@ function buildArmchair(st: StylePalette, grad: THREE.DataTexture): G {
 function buildTable(st: StylePalette, grad: THREE.DataTexture, w: number, round: boolean): G {
   const g = grp("table");
   if (round) {
-    cyl(g, w / 2, w / 2, 0.08, st.wood, grad, 0, 0.62, 0, 20);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(w / 2, w / 2, 0.08, 20), wd(st.wood, grad, 3, 3));
+    top.position.set(0, 0.62, 0);
+    g.add(top);
     cyl(g, 0.09, 0.12, 0.58, st.woodDark, grad, 0, 0.31, 0, 10);
     cyl(g, 0.34, 0.38, 0.07, st.woodDark, grad, 0, 0.04, 0, 16);
   } else {
-    box(g, w, 0.08, 0.62, st.wood, grad, 0, 0.6, 0);
+    boxMat(g, w, 0.08, 0.62, wd(st.wood, grad, 4, 3), 0, 0.6, 0);
     legs4(g, grad, st.woodDark, 0.58, w / 2 - 0.08, 0.22, 0.045);
     box(g, 0.5, 0.1, 0.34, st.accent, grad, 0.1, 0.69, 0); // little tray
     ball(g, 0.09, st.fabric, grad, -0.12, 0.74, 0);
@@ -127,8 +168,8 @@ function buildTable(st: StylePalette, grad: THREE.DataTexture, w: number, round:
 
 function buildChair(st: StylePalette, grad: THREE.DataTexture): G {
   const g = grp("chair");
-  box(g, 0.5, 0.07, 0.5, st.wood, grad, 0, 0.44, 0);
-  box(g, 0.5, 0.52, 0.07, st.fabric, grad, 0, 0.72, -0.22);
+  boxMat(g, 0.5, 0.07, 0.5, wd(st.wood, grad, 2, 2), 0, 0.44, 0);
+  boxMat(g, 0.5, 0.52, 0.07, fab(st.fabric, grad, 2, 4), 0, 0.72, -0.22);
   legs4(g, grad, st.woodDark, 0.42, 0.2, 0.2, 0.04);
   return g;
 }
@@ -137,8 +178,12 @@ function buildShadeLamp(st: StylePalette, grad: THREE.DataTexture, tall: boolean
   const g = grp("lamp");
   const h = tall ? 1.5 : 0.62;
   cyl(g, 0.16, 0.22, 0.06, st.metal, grad, 0, 0.03, 0, 14);
-  cyl(g, 0.045, 0.045, h, st.metal, grad, 0, h / 2 + 0.04, 0, 8);
-  cone(g, tall ? 0.3 : 0.22, 0.26, st.fabric, grad, 0, h + 0.16, 0, 16);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, h, 8), metalShine(st.metal));
+  pole.position.set(0, h / 2 + 0.04, 0);
+  g.add(pole);
+  const shade = new THREE.Mesh(new THREE.ConeGeometry(tall ? 0.3 : 0.22, 0.26, 16), fab(st.fabric, grad, 4, 2));
+  shade.position.set(0, h + 0.16, 0);
+  g.add(shade);
   glowBall(g, 0.07, 0, h + 0.06, 0);
   return g;
 }
@@ -147,7 +192,7 @@ function buildChandelier(st: StylePalette, grad: THREE.DataTexture, big: boolean
   const g = grp("chandelier");
   const s = big ? 1.25 : 1;
   cyl(g, 0.022 * s, 0.022 * s, 0.5 * s, st.metal, grad, 0, 0.75 * s, 0, 8); // stem (origin at ceiling)
-  const hub = new THREE.Mesh(new THREE.TorusGeometry(0.34 * s, 0.035 * s, 8, 20), toonMat(st.metal, grad));
+  const hub = new THREE.Mesh(new THREE.TorusGeometry(0.34 * s, 0.035 * s, 8, 20), metalShine(st.metal));
   hub.rotation.x = Math.PI / 2;
   hub.position.y = 0.45 * s;
   g.add(hub);
@@ -166,7 +211,9 @@ function buildChandelier(st: StylePalette, grad: THREE.DataTexture, big: boolean
 function buildPendant(st: StylePalette, grad: THREE.DataTexture): G {
   const g = grp("pendant");
   cyl(g, 0.02, 0.02, 0.55, st.metal, grad, 0, 0.82, 0, 6);
-  cone(g, 0.26, 0.3, st.metal, grad, 0, 0.42, 0, 16);
+  const shade = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.3, 16), metalShine(st.metal));
+  shade.position.set(0, 0.42, 0);
+  g.add(shade);
   glowBall(g, 0.1, 0, 0.3, 0);
   return g;
 }
@@ -175,17 +222,17 @@ function buildCurtain(st: StylePalette, grad: THREE.DataTexture, w = 1.5): G {
   const g = grp("curtain");
   cyl(g, 0.025, 0.025, w + 0.24, st.metal, grad, 0, 1.72, 0, 8).rotation.z = Math.PI / 2;
   for (const sx of [-1, 1]) {
-    const panel = box(g, w * 0.32, 1.6, 0.07, st.fabric, grad, sx * w * 0.31, 0.9, 0);
+    const panel = boxMat(g, w * 0.32, 1.6, 0.07, fab(st.fabric, grad, 2, 5), sx * w * 0.31, 0.9, 0);
     panel.rotation.y = sx * 0.1;
-    box(g, w * 0.1, 1.6, 0.05, st.fabricSoft, grad, sx * w * 0.16, 0.9, 0.04).rotation.y = sx * 0.18;
+    boxMat(g, w * 0.1, 1.6, 0.05, fab(st.fabricSoft, grad, 1, 5), sx * w * 0.16, 0.9, 0.04).rotation.y = sx * 0.18;
   }
   return g;
 }
 
 function buildRug(st: StylePalette, grad: THREE.DataTexture, w: number, d: number): G {
   const g = grp("rug");
-  box(g, w, 0.03, d, st.fabric, grad, 0, 0.015, 0);
-  box(g, w * 0.8, 0.035, d * 0.7, st.cushion, grad, 0, 0.02, 0);
+  boxMat(g, w, 0.03, d, fab(st.fabric, grad, 6, 6), 0, 0.015, 0);
+  boxMat(g, w * 0.8, 0.035, d * 0.7, fab(st.cushion, grad, 5, 5), 0, 0.02, 0);
   const rows = 3;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < 4; c++) {
@@ -234,20 +281,20 @@ function buildCabinet(st: StylePalette, grad: THREE.DataTexture): G {
 
 function buildBed(st: StylePalette, grad: THREE.DataTexture): G {
   const g = grp("bed");
-  box(g, 1.1, 0.28, 1.9, st.wood, grad, 0, 0.2, 0);
-  box(g, 1.02, 0.2, 1.78, st.cushion, grad, 0, 0.42, 0); // mattress
-  box(g, 1.02, 0.12, 1.1, st.fabric, grad, 0, 0.5, 0.3); // blanket
-  box(g, 1.14, 0.7, 0.14, st.woodDark, grad, 0, 0.6, -0.94); // headboard
-  box(g, 0.5, 0.14, 0.3, st.fabricSoft, grad, 0, 0.56, -0.62); // pillow
+  boxMat(g, 1.1, 0.28, 1.9, wd(st.wood, grad), 0, 0.2, 0);
+  boxMat(g, 1.02, 0.2, 1.78, fab(st.cushion, grad, 4, 6), 0, 0.42, 0); // mattress
+  boxMat(g, 1.02, 0.12, 1.1, fab(st.fabric, grad, 4, 4), 0, 0.5, 0.3); // blanket
+  boxMat(g, 1.14, 0.7, 0.14, wd(st.woodDark, grad), 0, 0.6, -0.94); // headboard
+  boxMat(g, 0.5, 0.14, 0.3, fab(st.fabricSoft, grad, 2, 2), 0, 0.56, -0.62); // pillow
   legs4(g, grad, st.woodDark, 0.12, 0.48, 0.86);
   return g;
 }
 
 function buildWardrobe(st: StylePalette, grad: THREE.DataTexture): G {
   const g = grp("wardrobe");
-  box(g, 1.1, 1.85, 0.5, st.wood, grad, 0, 0.93, 0);
+  boxMat(g, 1.1, 1.85, 0.5, wd(st.wood, grad, 3, 3), 0, 0.93, 0);
   for (const dx of [-0.26, 0.26]) {
-    box(g, 0.46, 1.6, 0.04, st.fabricSoft, grad, dx, 0.95, 0.26);
+    boxMat(g, 0.46, 1.6, 0.04, fab(st.fabricSoft, grad, 2, 5), dx, 0.95, 0.26);
     ball(g, 0.04, st.metal, grad, dx > 0 ? dx - 0.16 : dx + 0.16, 0.95, 0.3);
   }
   box(g, 1.2, 0.08, 0.56, st.woodDark, grad, 0, 1.9, 0); // crown
@@ -675,8 +722,8 @@ function buildMusicStand(st: StylePalette, grad: THREE.DataTexture): G {
 
 function buildDesk(st: StylePalette, grad: THREE.DataTexture): G {
   const g = grp("desk");
-  box(g, 1.3, 0.07, 0.6, st.wood, grad, 0, 0.66, 0);
-  box(g, 0.5, 0.5, 0.5, st.woodDark, grad, -0.36, 0.32, 0); // drawer unit
+  boxMat(g, 1.3, 0.07, 0.6, wd(st.wood, grad, 4, 2), 0, 0.66, 0);
+  boxMat(g, 0.5, 0.5, 0.5, wd(st.woodDark, grad, 2, 2), -0.36, 0.32, 0); // drawer unit
   for (let i = 0; i < 2; i++) {
     box(g, 0.4, 0.16, 0.03, st.fabricSoft, grad, -0.36, 0.42 - i * 0.22, 0.26);
     ball(g, 0.028, st.metal, grad, -0.36, 0.42 - i * 0.22, 0.29);

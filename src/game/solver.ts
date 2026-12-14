@@ -150,7 +150,10 @@ export function solve(start: State, nodeLimit = 200000): SolveResult {
 }
 
 export type HintResult =
-  | { kind: "move"; mv: Move } // play this pour
+  | { kind: "move"; mv: Move; solution: Move[] } // play this pour; `solution` is a
+  // full proven path starting with mv — the caller caches it so repeated hint
+  // presses follow ONE convergent path instead of re-deriving (and possibly
+  // cycling between) different solutions
   | { kind: "dead" } // search exhausted the whole space: no solution exists
   | { kind: "unknown" }; // very tangled board — search ran out twice
 
@@ -164,10 +167,12 @@ export type HintResult =
  */
 export function findHint(st: State): HintResult {
   const a = solve(st, 120000);
-  if (a.solution && a.solution.length > 0) return { kind: "move", mv: a.solution[0] };
+  if (a.solution && a.solution.length > 0)
+    return { kind: "move", mv: a.solution[0], solution: a.solution };
   if (!a.truncated) return { kind: "dead" };
   const b = solve(st, 400000);
-  if (b.solution && b.solution.length > 0) return { kind: "move", mv: b.solution[0] };
+  if (b.solution && b.solution.length > 0)
+    return { kind: "move", mv: b.solution[0], solution: b.solution };
   if (!b.truncated) return { kind: "dead" };
   return { kind: "unknown" };
 }

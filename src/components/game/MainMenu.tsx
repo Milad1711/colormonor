@@ -15,6 +15,7 @@ import { ReferralModal } from "./ReferralModal";
 import { sfx } from "@/game/audio";
 import { fmtNum } from "@/game/i18n";
 import { isNativeApp } from "@/lib/bazaar";
+import { getApiBase } from "@/game/api-base";
 import { TOTAL_LEVELS } from "@/game/levels";
 import { useRef, useState } from "react";
 
@@ -35,13 +36,17 @@ export function MainMenu({ onOpenSettings }: { onOpenSettings: () => void }) {
   // hidden admin entry: five taps on the footer line opens the admin panel.
   // native APK: same-frame navigation — the popup WebView never becomes
   // visible on screen, so window.open would look like a dead button.
+  // v1.1.5: absolute URL to the LIVE panel (see SettingsModal) — relative
+  // /admin died on devices where the offline-fallback file:// origin was
+  // active; the online panel always opens and is always the newest build.
   const adminTaps = useRef(0);
   const adminTap = () => {
     adminTaps.current += 1;
     if (adminTaps.current >= 5) {
       adminTaps.current = 0;
-      if (isNativeApp()) window.location.assign("/admin");
-      else window.open("/admin", "_blank");
+      const url = `${getApiBase()}/admin`;
+      if (isNativeApp()) window.location.assign(url);
+      else window.open(url, "_blank");
     }
   };
 

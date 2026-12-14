@@ -1,0 +1,35 @@
+{
+  "name": "عمارت رنگین — Color Manor",
+  "short_name": "عمارت رنگین",
+  "description": "بازی مرتب‌سازی رنگ‌ها و بازسازی عمارت | Water-sort puzzle and mansion renovation",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FAE7C8",
+  "theme_color": "#FAE7C8",
+  "lang": "fa",
+  "dir": "rtl",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

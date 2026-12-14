@@ -148,15 +148,19 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
           <div dir="ltr" className="truncate text-left font-mono text-[11px] text-stone-500">
             {getDeviceId()}
           </div>
-          {/* native APK: same-frame navigation — popup WebView never shows;
-              web: new tab as before */}
+          {/* v1.1.5: absolute URL to the LIVE panel — the bundled admin/
+              page failed to open on some devices (offline-fallback file://
+              origin breaks relative links), while the online panel is the
+              one URL proven to work. Web: getApiBase()="" → same /admin
+              route, new tab as before. */}
           <a
-            href="/admin"
+            href={`${getApiBase()}/admin`}
             {...(native ? {} : { target: "_blank", rel: "noreferrer" })}
             className="mt-2 inline-flex min-h-8 items-center gap-1 rounded-xl bg-stone-100 px-3 text-[11px] font-black text-stone-500 active:scale-95"
           >
             🔧 {t("admin_panel")}
           </a>
+          {/* bundled admin/index.html stays in assets as an offline spare */}
         </div>
 
         {/* online server (native APK only) */}

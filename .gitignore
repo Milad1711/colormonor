@@ -54,14 +54,35 @@ server.log
 /skills/
 
 # ── Color Manor additions ──
+# sandbox-only input/output folders (never publish these to GitHub!)
+# /upload/ can contain screenshots of private tokens — MUST stay ignored
+/upload/
+/download/
+# sandbox scaffolding, not part of the game
+/examples/
+/tests/
+/mini-services/
+/Caddyfile
 # local SQLite databases (never ship test data to GitHub)
 /db/*.db
 /db/*.db-journal
 /db/*.db-wal
 /db/*.db-shm
+# APK build artifacts (generated — see scripts/build-apk.sh)
+/build/
+/out/
+/android/assets/
+/keys/
+/.sdk-cache/
+/.api-aside/
+/.middleware-aside/
 # sandbox tooling artifacts
 /tool-results/
 /db-miniservices/
 /.zscripts/
 /agent-ctx/
 *.pid
+/.sdk-cache/
+
+# java build artifacts
+*.class

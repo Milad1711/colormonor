@@ -6,7 +6,8 @@ export const metadata: Metadata = {
   title: "عمارت رنگین — Color Manor",
   description:
     "بازی موبایلی مرتب‌سازی رنگ‌ها و بازسازی عمارت | Water-sort puzzle and mansion renovation game",
-  applicationName: "Color Manor",
+  applicationName: "عمارت رنگین",
+  manifest: "/manifest.webmanifest",
 };
 
 export const viewport: Viewport = {
